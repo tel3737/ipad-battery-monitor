@@ -25,8 +25,10 @@
 { "prefix": "D", "label": "D車", "kind": "student" },
 { "prefix": "E", "label": "E車", "kind": "student" },
 { "prefix": "F", "label": "F車", "kind": "student" },
-{ "prefix": "Y", "label": "老師機 (Y)", "kind": "teacher" },
-{ "prefix": "T", "label": "老師機 (T)", "kind": "teacher" }
+{ "prefix": "CP114007", "label": "H車", "kind": "student" },
+{ "prefix": "H", "label": "H車", "kind": "student" },
+{ "prefix": "宏", "label": "輔導室", "kind": "student" },
+{ "prefix": "教務處", "label": "教務處", "kind": "student" }
 ],
 "otherLabel": "其他"
 }
