@@ -15,6 +15,10 @@
 "start": "00:00",
 "end": "07:30"
 },
+"notifyHours": {
+"start": "07:00",
+"end": "18:00"
+},
 "utcOffsetHours": 8,
 "historyDays": 14,
 "_carts說明": "依 Jamf「使用者名稱」或「裝置名稱」裡的代號分車。prefix 要出現在名稱開頭或前後有 - _，例如 STU3-12、SMES-STU3-12；最後一段數字會當成車上的格號。kind：student 會列入待檢查與推播，teacher 只顯示。",
@@ -27,9 +31,8 @@
 { "prefix": "F", "label": "F車", "kind": "student" },
 { "prefix": "CP114007", "label": "H車", "kind": "student" },
 { "prefix": "H", "label": "H車", "kind": "student" },
-{ "prefix": "輔導室", "label": "輔導室", "kind": "student" },
-{ "prefix": "T", "label": "教務處", "kind": "student" },
-{ "prefix": "Y", "label": "教務處", "kind": "student" }
+{ "prefix": "COUN", "label": "輔導室", "kind": "student" },
+{ "prefix": "ACAD", "label": "教務處", "kind": "student" }
 ],
 "otherLabel": "其他"
 }
