@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def load_config(path=None):
     """讀 config.json（學校名稱、分車、門檻），並設定下面會用到的全域值。"""
-    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, OTHER
+    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, NOTIFY_START, NOTIFY_END, CARTS, OTHER
     CFG = json.load(open(path or os.path.join(ROOT, "config.json"), encoding="utf-8"))
     th = CFG.get("thresholds", {})
     LOW = th.get("low", 50)                  # 低於這個百分比 → 需要追蹤
@@ -45,6 +45,8 @@ def load_config(path=None):
     hm = lambda s: tuple(int(x) for x in s.split(":"))
     NIGHT_START = hm(CFG.get("night", {}).get("start", "00:00"))
     NIGHT_END = hm(CFG.get("night", {}).get("end", "07:30"))
+    NOTIFY_START = hm(CFG.get("notifyHours", {}).get("start", "00:00"))
+    NOTIFY_END = hm(CFG.get("notifyHours", {}).get("end", "24:00"))
     # 依 Jamf 使用者名稱（或裝置名稱）裡的代號分車
     CARTS = [(c["prefix"].upper(), c["label"], c.get("kind", "student")) for c in CFG.get("carts", [])]
     OTHER = CFG.get("otherLabel", "其他")
@@ -148,6 +150,13 @@ def is_night(t: dt.datetime):
     if NIGHT_START <= NIGHT_END:
         return NIGHT_START <= hm < NIGHT_END
     return hm >= NIGHT_START or hm < NIGHT_END  # 例如 22:00～06:00 跨過午夜
+
+
+def is_notify_time(t: dt.datetime):
+    hm = t.astimezone(TPE).timetuple()[3:5]
+    if NOTIFY_START <= NOTIFY_END:
+        return NOTIFY_START <= hm < NOTIFY_END
+    return hm >= NOTIFY_START or hm < NOTIFY_END
 
 
 def night_date(t: dt.datetime):
@@ -269,23 +278,26 @@ def notify(devices, prev, now):
                 and alert_tags(d) - known.get(d["id"], set())):
             fresh.append(d)
     if hook and fresh:
-        reason = {"critical": "電量危險", "night": "半夜沒充飽", "persist": "連續低電量"}
-        lines = [f"🔋 *平板電量警示*（{now.astimezone(TPE):%m/%d %H:%M}）新發現 {len(fresh)} 台需要檢查充電線："]
-        for d in sorted(fresh, key=lambda d: (d["cart"], d["slot"] or 0))[:30]:
-            tags = "、".join(reason[f] for f in d["flags"] if f in reason)
-            lines.append(f"• {d['cartLabel']} {d['slot'] or ''} 號（{d['name']}）{d['battery']}%｜{tags}")
-        site = os.environ.get("SITE_URL")
-        if site:
-            lines.append(f"👉 監控後台：{site}")
-        try:
-            req = urllib.request.Request(hook, method="POST", data=json.dumps({"text": chr(10).join(lines)}).encode(),
-                                         headers={"Content-Type": "application/json; charset=UTF-8"})
-            urllib.request.urlopen(req, timeout=20).read()
-            for d in fresh:  # 推播成功才記「已通知」，失敗下次會再推
-                known[d["id"]] = known.get(d["id"], set()) | alert_tags(d)
-            log(f"已推播 {len(fresh)} 台")
-        except Exception as e:  # 推播失敗不影響後台更新
-            log("推播失敗：", type(e).__name__)
+        if not is_notify_time(now):
+            log(f"目前非推播時段（{NOTIFY_START[0]:02d}:{NOTIFY_START[1]:02d}～{NOTIFY_END[0]:02d}:{NOTIFY_END[1]:02d}），暫緩推播 {len(fresh)} 台")
+        else:
+            reason = {"critical": "電量危險", "night": "半夜沒充飽", "persist": "連續低電量"}
+            lines = [f"🔋 *平板電量警示*（{now.astimezone(TPE):%m/%d %H:%M}）新發現 {len(fresh)} 台需要檢查充電線："]
+            for d in sorted(fresh, key=lambda d: (d["cart"], d["slot"] or 0))[:30]:
+                tags = "、".join(reason[f] for f in d["flags"] if f in reason)
+                lines.append(f"• {d['cartLabel']} {d['slot'] or ''} 號（{d['name']}）{d['battery']}%｜{tags}")
+            site = os.environ.get("SITE_URL")
+            if site:
+                lines.append(f"👉 監控後台：{site}")
+            try:
+                req = urllib.request.Request(hook, method="POST", data=json.dumps({"text": chr(10).join(lines)}).encode(),
+                                             headers={"Content-Type": "application/json; charset=UTF-8"})
+                urllib.request.urlopen(req, timeout=20).read()
+                for d in fresh:  # 推播成功才記「已通知」，失敗下次會再推
+                    known[d["id"]] = known.get(d["id"], set()) | alert_tags(d)
+                log(f"已推播 {len(fresh)} 台")
+            except Exception as e:  # 推播失敗不影響後台更新
+                log("推播失敗：", type(e).__name__)
     # 只保留還有問題標記的平板，避免紀錄無限長大
     return {k: ",".join(sorted(v)) for k, v in known.items() if v}
 
